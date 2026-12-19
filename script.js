@@ -1,203 +1,181 @@
-:root {
-  --bg: #f6f7fc;
-  --surface: #fff;
-  --surface-2: #f3f4fb;
-  --text: #2a2d45;
-  --muted: #8a8fa8;
-  --border: #eceef7;
-  --primary: #7c83ff;
-  --primary-soft: #eceeff;
-  --danger: #f06a7a;
-  --warn-bg: #ffe9ec;
-  --warn-text: #d6455a;
-  --soon-bg: #fff4d9;
-  --soon-text: #a06a00;
-  --shadow: 0 2px 16px rgba(110, 120, 190, 0.08);
-  --gradient: linear-gradient(135deg, #8a91ff, #a48bff);
+const KEY = "taskly.tasks";
+const $ = (id) => document.getElementById(id);
+let tasks = [];
+try {
+  const saved = JSON.parse(localStorage.getItem(KEY));
+  if (Array.isArray(saved)) tasks = saved;
+} catch {}
+let view = "all", subject = null, editingId = null;
+
+const days = (d) => Math.round((new Date(d + "T00:00") - new Date().setHours(0, 0, 0, 0)) / 864e5);
+const hasDue = (t) => !t.done && t.deadline;
+const esc = (s) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
+const VIEWS = {
+  all: ["📋", "All tasks", "No tasks yet. Add your first one!", () => true],
+  today: ["🔥", "Today", "Nothing due today. Enjoy the free time!", (t) => hasDue(t) && days(t.deadline) === 0],
+  upcoming: ["🗓️", "Upcoming", "No upcoming deadlines.", (t) => hasDue(t) && days(t.deadline) > 0],
+  overdue: ["⚠️", "Overdue", "Nothing overdue. Nice work!", (t) => hasDue(t) && days(t.deadline) < 0],
+  done: ["✅", "Completed", "No completed tasks yet.", (t) => t.done],
+};
+
+const SORTS = {
+  deadline: (a, b) => (a.deadline || "9999").localeCompare(b.deadline || "9999"),
+  newest: (a, b) => b.created - a.created,
+  title: (a, b) => a.title.localeCompare(b.title),
+};
+
+const tint = (s) => {
+  const h = Math.abs([...s.toLowerCase()].reduce((a, c) => c.charCodeAt(0) + ((a << 5) - a), 0)) % 360;
+  return `--accent:hsl(${h} 68% 58%);--soft:hsl(${h} 68% 58%/.15)`;
+};
+
+const due = (t) => {
+  const d = days(t.deadline);
+  const date = new Date(t.deadline + "T00:00").toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  if (t.done || d > 1) return `<span class="tag">📅 ${date}</span>`;
+  if (d < 0) return `<span class="tag overdue">⚠️ Overdue · ${date}</span>`;
+  return `<span class="tag soon">${d ? "⏰ Due tomorrow" : "🔥 Due today"}</span>`;
+};
+
+const save = () => {
+  localStorage.setItem(KEY, JSON.stringify(tasks));
+  render();
+};
+
+function render() {
+  const subjects = [...new Set(tasks.map((t) => t.subject).filter(Boolean))].sort();
+  if (!subjects.includes(subject)) subject = null;
+
+  const q = $("search").value.trim().toLowerCase();
+  const list = tasks
+    .filter((t) => (!subject || t.subject === subject) && VIEWS[view][3](t) && `${t.title} ${t.description} ${t.subject}`.toLowerCase().includes(q))
+    .sort((a, b) => a.done - b.done || SORTS[$("sortBy").value](a, b));
+  const count = (v) => tasks.filter(VIEWS[v][3]).length;
+
+  const stats = [["📋", "Total", tasks.length], ["⏳", "Active", tasks.length - count("done")], ["✅", "Done", count("done")], ["⚠️", "Overdue", count("overdue")]];
+  $("stats").innerHTML = stats
+    .map(([icon, label, n]) => `<div class="stat"><div class="stat-icon">${icon}</div><div><span>${n}</span><small>${label}</small></div></div>`)
+    .join("");
+
+  $("mainNav").innerHTML = Object.entries(VIEWS)
+    .map(([k, [icon, title]]) => `<button class="nav-item${!subject && view === k ? " active" : ""}" data-view="${k}"><span class="ni">${icon}</span><span class="nl">${title}</span><b class="count">${count(k)}</b></button>`)
+    .join("");
+  $("subjectNav").innerHTML = subjects
+    .map((s) => `<button class="nav-item${s === subject ? " active" : ""}" data-subject="${esc(s)}"><i class="dot" style="${tint(s)}"></i><span class="nl">${esc(s)}</span><b class="count">${tasks.filter((t) => t.subject === s && !t.done).length}</b></button>`)
+    .join("");
+  $("subjectList").innerHTML = subjects.map((s) => `<option value="${esc(s)}">`).join("");
+  $("subjectSection").hidden = !subjects.length;
+  $("clearDone").hidden = !count("done");
+
+  $("viewTitle").textContent = subject || VIEWS[view][1];
+  $("resultCount").textContent = `${list.length} ${list.length === 1 ? "task" : "tasks"}`;
+  $("emptyText").textContent = list.length ? "" : q ? "No tasks match your search." : subject ? `No tasks in ${subject} yet.` : VIEWS[view][2];
+  $("taskList").innerHTML = list
+    .map((t) => `
+      <li class="task${t.done ? " done" : ""}" data-id="${t.id}" style="${t.subject ? tint(t.subject) : ""}">
+        <input type="checkbox" class="check"${t.done ? " checked" : ""}>
+        <div class="task-body">
+          <div class="task-title">${esc(t.title)}</div>
+          ${t.description ? `<div class="task-desc">${esc(t.description)}</div>` : ""}
+          <div class="meta">${t.subject ? `<span class="tag subject">${esc(t.subject)}</span>` : ""}${t.deadline ? due(t) : ""}</div>
+        </div>
+        <div class="actions"><button data-act="edit" title="Edit">✏️</button><button data-act="del" title="Delete">🗑️</button></div>
+      </li>`)
+    .join("");
 }
 
-[data-theme="dark"] {
-  --bg: #12132a;
-  --surface: #1b1d36;
-  --surface-2: #232644;
-  --text: #eceefa;
-  --muted: #8d92b0;
-  --border: #2c3052;
-  --primary: #8e95ff;
-  --primary-soft: #272a4f;
-  --warn-bg: #3b1d29;
-  --warn-text: #ff9aa8;
-  --soon-bg: #3a3017;
-  --soon-text: #ffd36b;
-  --shadow: 0 2px 16px rgba(0, 0, 0, 0.3);
+$("taskList").onchange = (e) => {
+  tasks.find((t) => t.id === e.target.closest("li").dataset.id).done = e.target.checked;
+  save();
+};
+
+$("taskList").onclick = (e) => {
+  const btn = e.target.closest("button");
+  if (!btn) return;
+  const id = btn.closest("li").dataset.id;
+  if (btn.dataset.act === "edit") openForm(tasks.find((t) => t.id === id));
+  else {
+    tasks = tasks.filter((t) => t.id !== id);
+    save();
+  }
+};
+
+$("clearDone").onclick = () => {
+  if (!confirm("Remove all completed tasks?")) return;
+  tasks = tasks.filter((t) => !t.done);
+  save();
+};
+
+const modal = $("modal");
+const form = $("taskForm");
+form.elements.deadline.onclick = (e) => { try { e.target.showPicker(); } catch {} };
+
+function openForm(task = {}) {
+  editingId = task.id || null;
+  ["title", "description", "deadline", "subject"].forEach((k) => (form.elements[k].value = task[k] ?? ""));
+  form.elements.title.setCustomValidity("");
+  $("formTitle").textContent = editingId ? "Edit task" : "New task";
+  $("submitBtn").textContent = editingId ? "Save changes" : "Add task";
+  menu(false);
+  modal.showModal();
 }
 
-* { box-sizing: border-box; margin: 0; padding: 0; }
-input, textarea, select, button { font: inherit; }
-button { cursor: pointer; }
+const newTask = () => openForm({ subject, deadline: view === "today" ? new Date().toLocaleDateString("en-CA") : "" });
+$("openForm").onclick = $("fab").onclick = newTask;
+$("cancel").onclick = () => modal.close();
 
-body {
-  font-family: "Inter", system-ui, sans-serif;
-  background: var(--bg);
-  color: var(--text);
-  transition: background 0.3s, color 0.3s;
-}
+modal.onpointerdown = (e) => {
+  if (e.target === modal) modal.close();
+};
 
-.layout { display: grid; grid-template-columns: 264px 1fr; min-height: 100vh; }
-.main { padding: 2rem 2.25rem 5rem; max-width: 980px; width: 100%; margin: 0 auto; min-width: 0; }
+form.elements.title.oninput = (e) => e.target.setCustomValidity("");
 
-.sidebar {
-  position: sticky;
-  top: 0;
-  left: 0;
-  height: 100vh;
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 1.25rem;
-  padding: 1.5rem 1.1rem;
-  background: var(--surface);
-  border-right: 1px solid var(--border);
-  transition: transform 0.3s;
-}
-.sidebar h3 { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); padding: 0 0.8rem 0.5rem; }
-.sidebar .link-btn { margin-top: auto; }
-.brand { display: flex; align-items: center; gap: 0.65rem; padding: 0 0.4rem; font-size: 1.25rem; font-weight: 700; }
-.logo { width: 36px; height: 36px; border-radius: 11px; background: var(--gradient); color: #fff; display: grid; place-items: center; }
+form.onsubmit = (e) => {
+  e.preventDefault();
+  const data = Object.fromEntries([...new FormData(form)].map(([k, v]) => [k, v.trim()]));
+  if (!data.title) {
+    form.elements.title.setCustomValidity("Please enter a task title.");
+    form.elements.title.reportValidity();
+    return;
+  }
+  const existing = editingId ? tasks.find((t) => t.id === editingId) : null;
+  if (existing) Object.assign(existing, data);
+  else tasks.push({ id: Date.now().toString(), done: false, created: Date.now(), ...data });
+  editingId = null;
+  modal.close();
+  save();
+};
 
-.nav { display: flex; flex-direction: column; gap: 0.2rem; }
-.nav-item {
-  display: flex;
-  align-items: center;
-  gap: 0.7rem;
-  padding: 0.65rem 0.8rem;
-  border: none;
-  border-radius: 12px;
-  background: none;
-  color: var(--muted);
-  font-size: 0.92rem;
-  font-weight: 500;
-  text-align: left;
-  transition: background 0.2s, color 0.2s;
-}
-.nav-item:hover { background: var(--surface-2); color: var(--text); }
-.nav-item.active { background: var(--primary-soft); color: var(--primary); font-weight: 600; }
-.ni { width: 20px; text-align: center; }
-.nl { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.dot { width: 10px; height: 10px; margin: 0 5px; border-radius: 50%; background: var(--accent); }
-.count { min-width: 24px; padding: 0.12rem 0.5rem; border-radius: 999px; background: var(--surface-2); color: var(--muted); font-size: 0.74rem; font-weight: 600; text-align: center; }
-.active .count { background: var(--primary); color: #fff; }
+const menu = (open) => $("layout").classList.toggle("menu-open", open);
+$("menuBtn").onclick = () => menu(true);
+$("overlay").onclick = () => menu(false);
 
-.overlay { position: fixed; inset: 0; z-index: 40; background: rgba(30, 32, 60, 0.35); backdrop-filter: blur(2px); opacity: 0; pointer-events: none; transition: opacity 0.3s; }
+document.querySelector(".sidebar").onclick = (e) => {
+  const item = e.target.closest(".nav-item");
+  if (!item) return;
+  view = item.dataset.view || "all";
+  subject = item.dataset.subject || null;
+  menu(false);
+  render();
+};
 
-.topbar { display: flex; align-items: center; gap: 0.9rem; margin-bottom: 1.5rem; }
-.titles { flex: 1; min-width: 0; }
-.titles h1 { font-size: 1.7rem; letter-spacing: -0.03em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.titles p { color: var(--muted); font-size: 0.88rem; }
-.topbar input { max-width: 260px; }
+$("search").oninput = $("sortBy").oninput = render;
 
-.icon-btn { flex-shrink: 0; width: 42px; height: 42px; border-radius: 13px; border: 1px solid var(--border); background: var(--surface); color: var(--text); box-shadow: var(--shadow); }
-.menu-btn, .fab { display: none; }
+const root = document.documentElement;
+const setTheme = (t) => {
+  root.dataset.theme = t;
+  $("themeToggle").textContent = t === "dark" ? "☀️" : "🌙";
+};
 
-input, textarea, select {
-  width: 100%;
-  padding: 0.7rem 0.9rem;
-  font-size: 0.93rem;
-  color: var(--text);
-  background: var(--surface);
-  border: 1.5px solid var(--border);
-  border-radius: 12px;
-  outline: none;
-  transition: border-color 0.2s, box-shadow 0.2s;
-}
-input:focus, textarea:focus, select:focus { border-color: var(--primary); box-shadow: 0 0 0 4px var(--primary-soft); }
-textarea { resize: vertical; }
+$("themeToggle").onclick = () => {
+  const next = root.dataset.theme === "dark" ? "light" : "dark";
+  localStorage.setItem("taskly.theme", next);
+  setTheme(next);
+};
 
-.btn { padding: 0.75rem 1.3rem; border: none; border-radius: 12px; font-size: 0.93rem; font-weight: 600; transition: transform 0.1s, box-shadow 0.2s; }
-.btn:active { transform: scale(0.97); }
-.primary { background: var(--gradient); color: #fff; box-shadow: 0 6px 16px rgba(124, 131, 255, 0.3); }
-.ghost { background: var(--surface-2); color: var(--text); }
-.link-btn { background: none; border: none; color: var(--muted); font-size: 0.83rem; text-decoration: underline; }
-.link-btn:hover { color: var(--danger); }
+setTheme(localStorage.getItem("taskly.theme") || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"));
 
-.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 0.9rem; margin-bottom: 1.5rem; }
-.stat { display: flex; align-items: center; gap: 0.85rem; padding: 0.95rem 1rem; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; box-shadow: var(--shadow); }
-.stat:nth-child(1) { --h: 235; }
-.stat:nth-child(2) { --h: 40; }
-.stat:nth-child(3) { --h: 150; }
-.stat:nth-child(4) { --h: 350; }
-.stat-icon { width: 42px; height: 42px; border-radius: 13px; display: grid; place-items: center; background: hsl(var(--h) 90% 94%); }
-[data-theme="dark"] .stat-icon { background: hsl(var(--h) 35% 24%); }
-.stat span { display: block; font-size: 1.4rem; font-weight: 700; line-height: 1.1; }
-.stat small { color: var(--muted); font-size: 0.78rem; }
-
-.list-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.9rem; color: var(--muted); font-size: 0.88rem; font-weight: 500; }
-.list-head select { width: auto; padding: 0.5rem 0.8rem; font-size: 0.85rem; }
-.task-list { list-style: none; display: flex; flex-direction: column; gap: 0.75rem; }
-
-.task {
-  --accent: var(--primary);
-  position: relative;
-  display: flex;
-  gap: 0.95rem;
-  align-items: flex-start;
-  padding: 1.05rem 1.1rem 1.05rem 1.3rem;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 18px;
-  box-shadow: var(--shadow);
-  animation: pop 0.25s ease;
-  transition: transform 0.2s, opacity 0.2s;
-}
-.task:hover { transform: translateY(-2px); }
-.task::before { content: ""; position: absolute; left: 0; top: 16px; bottom: 16px; width: 4px; border-radius: 0 4px 4px 0; background: var(--accent); }
-.task.done { opacity: 0.55; }
-.task.done .task-title { text-decoration: line-through; }
-@keyframes pop { from { opacity: 0; transform: translateY(8px); } }
-
-.check { appearance: none; flex-shrink: 0; width: 22px; height: 22px; margin-top: 2px; padding: 0; border: 2px solid var(--border); border-radius: 50%; background: transparent; display: grid; place-items: center; cursor: pointer; }
-.check:checked { background: var(--primary); border-color: var(--primary); }
-.check:checked::after { content: "✓"; color: #fff; font-size: 0.78rem; font-weight: 700; }
-
-.task-body { flex: 1; min-width: 0; word-break: break-word; }
-.task-title { font-weight: 600; }
-.task-desc { margin-top: 0.25rem; color: var(--muted); font-size: 0.88rem; white-space: pre-wrap; }
-.meta { display: flex; flex-wrap: wrap; gap: 0.45rem; margin-top: 0.65rem; }
-.meta:empty { display: none; }
-.tag { padding: 0.25rem 0.7rem; border-radius: 999px; background: var(--surface-2); color: var(--muted); font-size: 0.75rem; font-weight: 500; }
-.subject { background: var(--soft); color: var(--accent); font-weight: 600; }
-.overdue { background: var(--warn-bg); color: var(--warn-text); font-weight: 600; }
-.soon { background: var(--soon-bg); color: var(--soon-text); font-weight: 600; }
-
-.actions { display: flex; }
-.actions button { padding: 0.4rem; border: none; border-radius: 9px; background: none; opacity: 0.55; }
-.actions button:hover { opacity: 1; background: var(--surface-2); }
-
-.empty { text-align: center; padding: 3.5rem 1rem; color: var(--muted); }
-.empty:empty { display: none; }
-.empty::before { content: "✨"; display: block; margin-bottom: 0.6rem; font-size: 2.4rem; }
-
-dialog { width: min(520px, 92vw); margin: auto; padding: 0; border: none; background: none; color: var(--text); }
-dialog::backdrop { background: rgba(30, 32, 60, 0.4); backdrop-filter: blur(3px); }
-dialog[open] { animation: pop 0.25s ease; }
-.modal-card { display: flex; flex-direction: column; gap: 0.85rem; padding: 1.6rem; background: var(--surface); border-radius: 22px; box-shadow: 0 12px 40px rgba(110, 120, 190, 0.25); }
-.modal-card h2 { font-size: 1.2rem; }
-.row { display: grid; grid-template-columns: 1fr 1fr; gap: 0.85rem; }
-.field { display: flex; flex-direction: column; gap: 0.35rem; color: var(--muted); font-size: 0.78rem; font-weight: 500; }
-.form-actions { display: flex; justify-content: flex-end; gap: 0.6rem; }
-
-@media (max-width: 900px) {
-  .layout { grid-template-columns: 1fr; }
-  .sidebar { position: fixed; z-index: 50; width: 280px; max-width: 85vw; transform: translateX(-100%); }
-  .menu-open .sidebar { transform: none; }
-  .menu-open .overlay { opacity: 1; pointer-events: auto; }
-  .main { padding: 1.25rem 1.1rem 6rem; }
-  .menu-btn { display: block; }
-  .fab { display: block; position: fixed; right: 1.25rem; bottom: 1.25rem; z-index: 30; width: 58px; height: 58px; border: none; border-radius: 50%; background: var(--gradient); color: #fff; font-size: 1.9rem; box-shadow: 0 10px 26px rgba(124, 131, 255, 0.5); }
-}
-
-@media (max-width: 640px) {
-  .topbar { flex-wrap: wrap; }
-  .topbar input { order: 5; max-width: none; flex-basis: 100%; }
-  .row { grid-template-columns: 1fr; }
-}
+$("todayLabel").textContent = new Date().toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" });
+render();
+```[cite: 1, 2, 3]
