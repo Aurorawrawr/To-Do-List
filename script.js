@@ -1,180 +1,298 @@
-const KEY = "taskly.tasks";
+const STORAGE_KEY = "taskly.tasks";
+const THEME_KEY = "taskly.theme";
 const $ = (id) => document.getElementById(id);
-let tasks = [];
-try {
-  const saved = JSON.parse(localStorage.getItem(KEY));
-  if (Array.isArray(saved)) tasks = saved;
-} catch {}
-let view = "all", subject = null, editingId = null;'
-  
-const days = (d) => Math.round((new Date(d + "T00:00") - new Date().setHours(0, 0, 0, 0)) / 864e5);
-const hasDue = (t) => !t.done && t.deadline;
-const esc = (s) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
+let tasks = loadTasks();
+let view = "all";
+let subject = null;
+let editingId = null;
+
+// ---------- Storage ----------
+function loadTasks() {
+  try {
+    return JSON.parse(localStorage.getItem(STORAGE_KEY)) || [];
+  } catch {
+    return [];
+  }
+}
+
+function save() {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(tasks));
+  } catch (err) {
+    console.warn("Could not save tasks:", err);
+  }
+  render();
+}
+
+// ---------- Helpers ----------
+function escapeHtml(value) {
+  return String(value ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+}
+
+function toInputDate(date) {
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+function daysUntil(dateString) {
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  return Math.round((new Date(dateString + "T00:00:00") - today) / 86400000);
+}
+
+function isActiveWithDeadline(task) {
+  return !task.done && Boolean(task.deadline);
+}
+
+function subjectStyle(name) {
+  let hash = 0;
+  for (const char of name.toLowerCase()) hash = char.charCodeAt(0) + ((hash << 5) - hash);
+  const hue = Math.abs(hash) % 360;
+  return `--accent: hsl(${hue} 68% 58%); --soft: hsl(${hue} 68% 58% / 0.15);`;
+}
+
+function deadlineTag(task) {
+  const diff = daysUntil(task.deadline);
+  const label = new Date(task.deadline + "T00:00:00").toLocaleDateString(undefined, { month: "short", day: "numeric" });
+
+  if (task.done || diff > 1) return `<span class="tag">📅 ${label}</span>`;
+  if (diff < 0) return `<span class="tag overdue">⚠️ Overdue · ${label}</span>`;
+  if (diff === 0) return `<span class="tag soon">🔥 Due today</span>`;
+  return `<span class="tag soon">⏰ Due tomorrow</span>`;
+}
+
+// ---------- Views and sorting ----------
 const VIEWS = {
-  all: ["📋", "All tasks", "No tasks yet. Add your first one!", () => true],
-  today: ["🔥", "Today", "Nothing due today. Enjoy the free time!", (t) => hasDue(t) && days(t.deadline) === 0],
-  upcoming: ["🗓️", "Upcoming", "No upcoming deadlines.", (t) => hasDue(t) && days(t.deadline) > 0],
-  overdue: ["⚠️", "Overdue", "Nothing overdue. Nice work!", (t) => hasDue(t) && days(t.deadline) < 0],
-  done: ["✅", "Completed", "No completed tasks yet.", (t) => t.done],
+  all:      { icon: "📋", title: "All tasks", empty: "No tasks yet. Add your first one!", match: () => true },
+  today:    { icon: "🔥", title: "Today", empty: "Nothing due today. Enjoy the free time!", match: (t) => isActiveWithDeadline(t) && daysUntil(t.deadline) === 0 },
+  upcoming: { icon: "🗓️", title: "Upcoming", empty: "No upcoming deadlines.", match: (t) => isActiveWithDeadline(t) && daysUntil(t.deadline) > 0 },
+  overdue:  { icon: "⚠️", title: "Overdue", empty: "Nothing overdue. Nice work!", match: (t) => isActiveWithDeadline(t) && daysUntil(t.deadline) < 0 },
+  done:     { icon: "✅", title: "Completed", empty: "No completed tasks yet.", match: (t) => t.done },
 };
 
 const SORTS = {
-  deadline: (a, b) => (a.deadline || "9999").localeCompare(b.deadline || "9999"),
+  deadline: (a, b) => (a.deadline || "9999-12-31").localeCompare(b.deadline || "9999-12-31"),
   newest: (a, b) => b.created - a.created,
   title: (a, b) => a.title.localeCompare(b.title),
 };
 
-const tint = (s) => {
-  const h = Math.abs([...s.toLowerCase()].reduce((a, c) => c.charCodeAt(0) + ((a << 5) - a), 0)) % 360;
-  return `--accent:hsl(${h} 68% 58%);--soft:hsl(${h} 68% 58%/.15)`;
-};
+function countView(name) {
+  return tasks.filter((t) => VIEWS[name].match(t)).length;
+}
 
-const due = (t) => {
-  const d = days(t.deadline);
-  const date = new Date(t.deadline + "T00:00").toLocaleDateString(undefined, { month: "short", day: "numeric" });
-  if (t.done || d > 1) return `<span class="tag">📅 ${date}</span>`;
-  if (d < 0) return `<span class="tag overdue">⚠️ Overdue · ${date}</span>`;
-  return `<span class="tag soon">${d ? "⏰ Due tomorrow" : "🔥 Due today"}</span>`;
-};
+function getVisibleTasks() {
+  const query = $("search").value.trim().toLowerCase();
+  const sort = SORTS[$("sortBy").value];
 
-const save = () => {
-  localStorage.setItem(KEY, JSON.stringify(tasks));
-  render();
-};
+  return tasks
+    .filter((t) => !subject || t.subject === subject)
+    .filter((t) => VIEWS[view].match(t))
+    .filter((t) => `${t.title} ${t.description} ${t.subject}`.toLowerCase().includes(query))
+    .sort((a, b) => Number(a.done) - Number(b.done) || sort(a, b));
+}
 
-function render() {
-  const subjects = [...new Set(tasks.map((t) => t.subject).filter(Boolean))].sort();
-  if (!subjects.includes(subject)) subject = null;
+// ---------- Rendering ----------
+function renderStats() {
+  const stats = [
+    { icon: "📋", label: "Total", value: tasks.length, hue: 235 },
+    { icon: "⏳", label: "Active", value: tasks.length - countView("done"), hue: 40 },
+    { icon: "✅", label: "Done", value: countView("done"), hue: 150 },
+    { icon: "⚠️", label: "Overdue", value: countView("overdue"), hue: 350 },
+  ];
 
-  const q = $("search").value.trim().toLowerCase();
-  const list = tasks
-    .filter((t) => (!subject || t.subject === subject) && VIEWS[view][3](t) && `${t.title} ${t.description} ${t.subject}`.toLowerCase().includes(q))
-    .sort((a, b) => a.done - b.done || SORTS[$("sortBy").value](a, b));
-  const count = (v) => tasks.filter(VIEWS[v][3]).length;
-
-  const stats = [["📋", "Total", tasks.length], ["⏳", "Active", tasks.length - count("done")], ["✅", "Done", count("done")], ["⚠️", "Overdue", count("overdue")]];
   $("stats").innerHTML = stats
-    .map(([icon, label, n]) => `<div class="stat"><div class="stat-icon">${icon}</div><div><span>${n}</span><small>${label}</small></div></div>`)
+    .map((s) => `
+      <div class="stat" style="--hue: ${s.hue}">
+        <div class="stat-icon">${s.icon}</div>
+        <div><strong>${s.value}</strong><small>${s.label}</small></div>
+      </div>`)
     .join("");
+}
+
+function renderSidebar() {
+  const subjects = [...new Set(tasks.map((t) => t.subject).filter(Boolean))].sort();
+  if (subject && !subjects.includes(subject)) subject = null;
 
   $("mainNav").innerHTML = Object.entries(VIEWS)
-    .map(([k, [icon, title]]) => `<button class="nav-item${!subject && view === k ? " active" : ""}" data-view="${k}"><span class="ni">${icon}</span><span class="nl">${title}</span><b class="count">${count(k)}</b></button>`)
+    .map(([key, v]) => `
+      <button type="button" class="nav-item${!subject && view === key ? " active" : ""}" data-view="${key}">
+        <span class="nav-icon">${v.icon}</span>
+        <span class="nav-label">${v.title}</span>
+        <span class="count">${countView(key)}</span>
+      </button>`)
     .join("");
-  $("subjectNav").innerHTML = subjects
-    .map((s) => `<button class="nav-item${s === subject ? " active" : ""}" data-subject="${esc(s)}"><i class="dot" style="${tint(s)}"></i><span class="nl">${esc(s)}</span><b class="count">${tasks.filter((t) => t.subject === s && !t.done).length}</b></button>`)
-    .join("");
-  $("subjectList").innerHTML = subjects.map((s) => `<option value="${esc(s)}">`).join("");
-  $("subjectSection").hidden = !subjects.length;
-  $("clearDone").hidden = !count("done");
 
-  $("viewTitle").textContent = subject || VIEWS[view][1];
+  $("subjectNav").innerHTML = subjects
+    .map((s) => `
+      <button type="button" class="nav-item${subject === s ? " active" : ""}" data-subject="${escapeHtml(s)}">
+        <i class="dot" style="${subjectStyle(s)}"></i>
+        <span class="nav-label">${escapeHtml(s)}</span>
+        <span class="count">${tasks.filter((t) => t.subject === s && !t.done).length}</span>
+      </button>`)
+    .join("");
+
+  $("subjectList").innerHTML = subjects.map((s) => `<option value="${escapeHtml(s)}"></option>`).join("");
+  $("subjectSection").hidden = subjects.length === 0;
+  $("clearDone").hidden = countView("done") === 0;
+}
+
+function renderTasks() {
+  const list = getVisibleTasks();
+  const searching = $("search").value.trim() !== "";
+
+  $("viewTitle").textContent = subject || VIEWS[view].title;
   $("resultCount").textContent = `${list.length} ${list.length === 1 ? "task" : "tasks"}`;
-  $("emptyText").textContent = list.length ? "" : q ? "No tasks match your search." : subject ? `No tasks in ${subject} yet.` : VIEWS[view][2];
+
+  if (list.length) $("emptyText").textContent = "";
+  else if (searching) $("emptyText").textContent = "No tasks match your search.";
+  else if (subject) $("emptyText").textContent = `No tasks in ${subject} yet.`;
+  else $("emptyText").textContent = VIEWS[view].empty;
+
   $("taskList").innerHTML = list
     .map((t) => `
-      <li class="task${t.done ? " done" : ""}" data-id="${t.id}" style="${t.subject ? tint(t.subject) : ""}">
-        <input type="checkbox" class="check"${t.done ? " checked" : ""}>
+      <li class="task${t.done ? " done" : ""}" data-id="${t.id}" style="${t.subject ? subjectStyle(t.subject) : ""}">
+        <input type="checkbox" class="check"${t.done ? " checked" : ""} aria-label="Mark done">
         <div class="task-body">
-          <div class="task-title">${esc(t.title)}</div>
-          ${t.description ? `<div class="task-desc">${esc(t.description)}</div>` : ""}
-          <div class="meta">${t.subject ? `<span class="tag subject">${esc(t.subject)}</span>` : ""}${t.deadline ? due(t) : ""}</div>
+          <div class="task-title">${escapeHtml(t.title)}</div>
+          ${t.description ? `<div class="task-desc">${escapeHtml(t.description)}</div>` : ""}
+          <div class="meta">
+            ${t.subject ? `<span class="tag subject">${escapeHtml(t.subject)}</span>` : ""}
+            ${t.deadline ? deadlineTag(t) : ""}
+          </div>
         </div>
-        <div class="actions"><button data-act="edit" title="Edit">✏️</button><button data-act="del" title="Delete">🗑️</button></div>
+        <div class="actions">
+          <button type="button" data-action="edit" title="Edit">✏️</button>
+          <button type="button" data-action="delete" title="Delete">🗑️</button>
+        </div>
       </li>`)
     .join("");
 }
 
-$("taskList").onchange = (e) => {
-  tasks.find((t) => t.id === e.target.closest("li").dataset.id).done = e.target.checked;
-  save();
-};
+function render() {
+  renderStats();
+  renderSidebar();
+  renderTasks();
+}
 
-$("taskList").onclick = (e) => {
-  const btn = e.target.closest("button");
-  if (!btn) return;
-  const id = btn.closest("li").dataset.id;
-  if (btn.dataset.act === "edit") openForm(tasks.find((t) => t.id === id));
-  else {
+// ---------- Task list actions ----------
+$("taskList").addEventListener("change", (e) => {
+  const item = e.target.closest("li");
+  const task = tasks.find((t) => t.id === item.dataset.id);
+  if (task) task.done = e.target.checked;
+  save();
+});
+
+$("taskList").addEventListener("click", (e) => {
+  const button = e.target.closest("button");
+  if (!button) return;
+
+  const id = button.closest("li").dataset.id;
+  if (button.dataset.action === "edit") {
+    openForm(tasks.find((t) => t.id === id));
+  } else if (button.dataset.action === "delete") {
     tasks = tasks.filter((t) => t.id !== id);
     save();
   }
-};
+});
 
-$("clearDone").onclick = () => {
+$("clearDone").addEventListener("click", () => {
   if (!confirm("Remove all completed tasks?")) return;
   tasks = tasks.filter((t) => !t.done);
   save();
-};
+});
 
+// ---------- Form ----------
 const modal = $("modal");
 const form = $("taskForm");
-form.elements.deadline.onclick = (e) => { try { e.target.showPicker(); } catch {} };
 
-function openForm(task = {}) {
-  editingId = task.id || null;
-  ["title", "description", "deadline", "subject"].forEach((k) => (form.elements[k].value = task[k] ?? ""));
-  form.elements.title.setCustomValidity("");
-  $("formTitle").textContent = editingId ? "Edit task" : "New task";
-  $("submitBtn").textContent = editingId ? "Save changes" : "Add task";
-  menu(false);
+function openForm(task = null) {
+  editingId = task ? task.id : null;
+
+  $("title").value = task?.title ?? "";
+  $("description").value = task?.description ?? "";
+  $("deadline").value = task?.deadline ?? (view === "today" ? toInputDate(new Date()) : "");
+  $("subject").value = task?.subject ?? subject ?? "";
+
+  $("formTitle").textContent = task ? "Edit task" : "New task";
+  $("submitBtn").textContent = task ? "Save changes" : "Add task";
+
+  closeMenu();
   modal.showModal();
+  $("title").focus();
 }
 
-const newTask = () => openForm({ subject, deadline: view === "today" ? new Date().toLocaleDateString("en-CA") : "" });
-$("openForm").onclick = $("fab").onclick = newTask;
-$("cancel").onclick = () => modal.close();
-
-modal.onpointerdown = (e) => {
-  if (e.target === modal) modal.close();
-};
-
-form.elements.title.oninput = (e) => e.target.setCustomValidity("");
-
-form.onsubmit = (e) => {
+form.addEventListener("submit", (e) => {
   e.preventDefault();
-  const data = Object.fromEntries([...new FormData(form)].map(([k, v]) => [k, v.trim()]));
-  if (!data.title) {
-    form.elements.title.setCustomValidity("Please enter a task title.");
-    form.elements.title.reportValidity();
-    return;
+
+  const data = {
+    title: $("title").value.trim(),
+    description: $("description").value.trim(),
+    deadline: $("deadline").value,
+    subject: $("subject").value.trim(),
+  };
+  if (!data.title) return;
+
+  if (editingId) {
+    const task = tasks.find((t) => t.id === editingId);
+    if (task) Object.assign(task, data);
+  } else {
+    tasks.push({ id: String(Date.now()), done: false, created: Date.now(), ...data });
   }
-  const existing = editingId ? tasks.find((t) => t.id === editingId) : null;
-  if (existing) Object.assign(existing, data);
-  else tasks.push({ id: Date.now().toString(), done: false, created: Date.now(), ...data });
-  editingId = null;
+
   modal.close();
   save();
-};
+});
 
-const menu = (open) => $("layout").classList.toggle("menu-open", open);
-$("menuBtn").onclick = () => menu(true);
-$("overlay").onclick = () => menu(false);
+$("openForm").addEventListener("click", () => openForm());
+$("fab").addEventListener("click", () => openForm());
+$("cancel").addEventListener("click", () => modal.close());
+modal.addEventListener("click", (e) => {
+  if (e.target === modal) modal.close(); // click on the backdrop
+});
 
-document.querySelector(".sidebar").onclick = (e) => {
+// Open the calendar when clicking anywhere on the date field
+$("deadline").addEventListener("click", (e) => {
+  try { e.target.showPicker(); } catch { /* not supported, typing still works */ }
+});
+
+// ---------- Navigation ----------
+function closeMenu() {
+  $("layout").classList.remove("menu-open");
+}
+
+$("menuBtn").addEventListener("click", () => $("layout").classList.add("menu-open"));
+$("overlay").addEventListener("click", closeMenu);
+
+document.querySelector(".sidebar").addEventListener("click", (e) => {
   const item = e.target.closest(".nav-item");
   if (!item) return;
+
   view = item.dataset.view || "all";
   subject = item.dataset.subject || null;
-  menu(false);
+  closeMenu();
   render();
-};
+});
 
-$("search").oninput = $("sortBy").oninput = render;
+$("search").addEventListener("input", renderTasks);
+$("sortBy").addEventListener("change", renderTasks);
 
-const root = document.documentElement;
-const setTheme = (t) => {
-  root.dataset.theme = t;
-  $("themeToggle").textContent = t === "dark" ? "☀️" : "🌙";
-};
+// ---------- Theme ----------
+function setTheme(theme) {
+  document.documentElement.dataset.theme = theme;
+  $("themeToggle").textContent = theme === "dark" ? "☀️" : "🌙";
+}
 
-$("themeToggle").onclick = () => {
-  const next = root.dataset.theme === "dark" ? "light" : "dark";
-  localStorage.setItem("taskly.theme", next);
+$("themeToggle").addEventListener("click", () => {
+  const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+  try { localStorage.setItem(THEME_KEY, next); } catch { /* ignore */ }
   setTheme(next);
-};
+});
 
-setTheme(localStorage.getItem("taskly.theme") || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"));
+let savedTheme = null;
+try { savedTheme = localStorage.getItem(THEME_KEY); } catch { /* ignore */ }
+setTheme(savedTheme || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"));
 
+// ---------- Init ----------
 $("todayLabel").textContent = new Date().toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" });
 render();
