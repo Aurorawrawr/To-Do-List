@@ -178,4 +178,4 @@ setTheme(localStorage.getItem("taskly.theme") || (matchMedia("(prefers-color-sch
 
 $("todayLabel").textContent = new Date().toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" });
 render();
-```[cite: 1, 2, 3]
+
