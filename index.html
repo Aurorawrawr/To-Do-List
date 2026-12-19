@@ -13,24 +13,24 @@
 
     <aside class="sidebar">
       <div class="brand"><span class="logo">✓</span>Taskly</div>
-      <button class="btn primary" id="openForm">+ New task</button>
+      <button type="button" class="btn primary" id="openForm">+ New task</button>
       <nav class="nav" id="mainNav"></nav>
       <div id="subjectSection">
         <h3>Subjects</h3>
         <nav class="nav" id="subjectNav"></nav>
       </div>
-      <button class="link-btn" id="clearDone">Clear completed tasks</button>
+      <button type="button" class="link-btn" id="clearDone">Clear completed tasks</button>
     </aside>
 
     <main class="main">
       <header class="topbar">
-        <button class="icon-btn menu-btn" id="menuBtn" aria-label="Open menu">☰</button>
+        <button type="button" class="icon-btn menu-btn" id="menuBtn" aria-label="Open menu">☰</button>
         <div class="titles">
-          <h1 id="viewTitle"></h1>
+          <h1 id="viewTitle">All tasks</h1>
           <p id="todayLabel"></p>
         </div>
         <input type="search" id="search" placeholder="Search tasks...">
-        <button class="icon-btn" id="themeToggle" aria-label="Toggle theme">🌙</button>
+        <button type="button" class="icon-btn" id="themeToggle" aria-label="Toggle theme">🌙</button>
       </header>
 
       <section class="stats" id="stats"></section>
@@ -49,17 +49,19 @@
     </main>
   </div>
 
-  <button class="fab" id="fab" aria-label="New task">+</button>
+  <button type="button" class="fab" id="fab" aria-label="New task">+</button>
 
   <dialog id="modal">
     <form class="modal-card" id="taskForm" autocomplete="off">
       <h2 id="formTitle">New task</h2>
-      <input name="title" placeholder="What needs to be done?" required maxlength="100">
-      <textarea name="description" placeholder="Description (optional)" rows="3" maxlength="500"></textarea>
+      <input type="text" id="title" placeholder="What needs to be done?" required maxlength="100">
+      <textarea id="description" placeholder="Description (optional)" rows="3" maxlength="500"></textarea>
       <div class="row">
-        <label class="field">Deadline<input type="date" name="deadline"></label>
+        <label class="field">Deadline
+          <input type="date" id="deadline">
+        </label>
         <label class="field">Subject / Label
-          <input name="subject" list="subjectList" placeholder="e.g. Math, Biology" maxlength="30">
+          <input type="text" id="subject" list="subjectList" placeholder="e.g. Math, Biology" maxlength="30">
           <datalist id="subjectList"></datalist>
         </label>
       </div>
