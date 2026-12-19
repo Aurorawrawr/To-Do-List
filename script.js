@@ -121,16 +121,19 @@ $("openForm").onclick = $("fab").onclick = newTask;
 $("cancel").onclick = () => modal.close();
 modal.onclick = (e) => e.target === modal && modal.close(); // click on backdrop
 
-form.onsubmit = (e) => {
+form.addEventListener("submit", (e) => {
   e.preventDefault();
-  const data = Object.fromEntries([...new FormData(form)].map(([k, v]) => [k, v.trim()]));
-  if (!data.title) return;
-  if (editingId) Object.assign(tasks.find((t) => t.id === editingId), data);
-  else tasks.push({ id: Date.now().toString(), done: false, created: Date.now(), ...data });
-  modal.close();
-  save();
-};
-
+  try {
+    const data = Object.fromEntries([...new FormData(form)].map(([k, v]) => [k, v.trim()]));
+    if (!data.title) return;
+    if (editingId) Object.assign(tasks.find((t) => t.id === editingId), data);
+    else tasks.push({ id: Date.now().toString(), done: false, created: Date.now(), ...data });
+    modal.close();
+    save();
+  } catch (err) {
+    alert("Error: " + err.message);
+  }
+});
 const menu = (open) => $("layout").classList.toggle("menu-open", open);
 $("menuBtn").onclick = () => menu(true);
 $("overlay").onclick = () => menu(false);
