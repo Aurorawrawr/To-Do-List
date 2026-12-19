@@ -105,6 +105,7 @@ $("clearDone").onclick = () => {
 
 const modal = $("modal");
 const form = $("taskForm");
+form.elements.deadline.onclick = (e) => { try { e.target.showPicker(); } catch {} };
 
 function openForm(task = {}) {
   editingId = task.id;
