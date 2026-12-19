@@ -7,7 +7,6 @@ let view = "all";
 let subject = null;
 let editingId = null;
 
-// ---------- Storage ----------
 function loadTasks() {
   try {
     return JSON.parse(localStorage.getItem(STORAGE_KEY)) || [];
@@ -25,7 +24,6 @@ function save() {
   render();
 }
 
-// ---------- Helpers ----------
 function escapeHtml(value) {
   return String(value ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 }
@@ -62,7 +60,6 @@ function deadlineTag(task) {
   return `<span class="tag soon">⏰ Due tomorrow</span>`;
 }
 
-// ---------- Views and sorting ----------
 const VIEWS = {
   all:      { icon: "📋", title: "All tasks", empty: "No tasks yet. Add your first one!", match: () => true },
   today:    { icon: "🔥", title: "Today", empty: "Nothing due today. Enjoy the free time!", match: (t) => isActiveWithDeadline(t) && daysUntil(t.deadline) === 0 },
@@ -92,7 +89,6 @@ function getVisibleTasks() {
     .sort((a, b) => Number(a.done) - Number(b.done) || sort(a, b));
 }
 
-// ---------- Rendering ----------
 function renderStats() {
   const stats = [
     { icon: "📋", label: "Total", value: tasks.length, hue: 235 },
@@ -175,7 +171,6 @@ function render() {
   renderTasks();
 }
 
-// ---------- Task list actions ----------
 $("taskList").addEventListener("change", (e) => {
   const item = e.target.closest("li");
   const task = tasks.find((t) => t.id === item.dataset.id);
@@ -202,7 +197,6 @@ $("clearDone").addEventListener("click", () => {
   save();
 });
 
-// ---------- Form ----------
 const modal = $("modal");
 const form = $("taskForm");
 
@@ -248,15 +242,13 @@ $("openForm").addEventListener("click", () => openForm());
 $("fab").addEventListener("click", () => openForm());
 $("cancel").addEventListener("click", () => modal.close());
 modal.addEventListener("click", (e) => {
-  if (e.target === modal) modal.close(); // click on the backdrop
+  if (e.target === modal) modal.close(); 
 });
 
-// Open the calendar when clicking anywhere on the date field
 $("deadline").addEventListener("click", (e) => {
-  try { e.target.showPicker(); } catch { /* not supported, typing still works */ }
+  try { e.target.showPicker(); } catch { }
 });
-
-// ---------- Navigation ----------
+-
 function closeMenu() {
   $("layout").classList.remove("menu-open");
 }
@@ -277,7 +269,7 @@ document.querySelector(".sidebar").addEventListener("click", (e) => {
 $("search").addEventListener("input", renderTasks);
 $("sortBy").addEventListener("change", renderTasks);
 
-// ---------- Theme ----------
+=
 function setTheme(theme) {
   document.documentElement.dataset.theme = theme;
   $("themeToggle").textContent = theme === "dark" ? "☀️" : "🌙";
@@ -285,14 +277,13 @@ function setTheme(theme) {
 
 $("themeToggle").addEventListener("click", () => {
   const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
-  try { localStorage.setItem(THEME_KEY, next); } catch { /* ignore */ }
+  try { localStorage.setItem(THEME_KEY, next); } catch { }
   setTheme(next);
 });
 
 let savedTheme = null;
-try { savedTheme = localStorage.getItem(THEME_KEY); } catch { /* ignore */ }
+try { savedTheme = localStorage.getItem(THEME_KEY); } catch {  }
 setTheme(savedTheme || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"));
 
-// ---------- Init ----------
 $("todayLabel").textContent = new Date().toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" });
 render();
