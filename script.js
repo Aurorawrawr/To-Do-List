@@ -1,8 +1,12 @@
 const KEY = "taskly.tasks";
 const $ = (id) => document.getElementById(id);
-let tasks = JSON.parse(localStorage.getItem(KEY)) || [];
-let view = "all", subject = null, editingId = null;
-
+let tasks = [];
+try {
+  const saved = JSON.parse(localStorage.getItem(KEY));
+  if (Array.isArray(saved)) tasks = saved;
+} catch {}
+let view = "all", subject = null, editingId = null;'
+  
 const days = (d) => Math.round((new Date(d + "T00:00") - new Date().setHours(0, 0, 0, 0)) / 864e5);
 const hasDue = (t) => !t.done && t.deadline;
 const esc = (s) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
