@@ -112,8 +112,9 @@ const form = $("taskForm");
 form.elements.deadline.onclick = (e) => { try { e.target.showPicker(); } catch {} };
 
 function openForm(task = {}) {
-  editingId = task.id;
+  editingId = task.id || null;
   ["title", "description", "deadline", "subject"].forEach((k) => (form.elements[k].value = task[k] ?? ""));
+  form.elements.title.setCustomValidity("");
   $("formTitle").textContent = editingId ? "Edit task" : "New task";
   $("submitBtn").textContent = editingId ? "Save changes" : "Add task";
   menu(false);
@@ -123,21 +124,29 @@ function openForm(task = {}) {
 const newTask = () => openForm({ subject, deadline: view === "today" ? new Date().toLocaleDateString("en-CA") : "" });
 $("openForm").onclick = $("fab").onclick = newTask;
 $("cancel").onclick = () => modal.close();
-modal.onclick = (e) => e.target === modal && modal.close(); // click on backdrop
 
-form.addEventListener("submit", (e) => {
+modal.onpointerdown = (e) => {
+  if (e.target === modal) modal.close();
+};
+
+form.elements.title.oninput = (e) => e.target.setCustomValidity("");
+
+form.onsubmit = (e) => {
   e.preventDefault();
-  try {
-    const data = Object.fromEntries([...new FormData(form)].map(([k, v]) => [k, v.trim()]));
-    if (!data.title) return;
-    if (editingId) Object.assign(tasks.find((t) => t.id === editingId), data);
-    else tasks.push({ id: Date.now().toString(), done: false, created: Date.now(), ...data });
-    modal.close();
-    save();
-  } catch (err) {
-    alert("Error: " + err.message);
+  const data = Object.fromEntries([...new FormData(form)].map(([k, v]) => [k, v.trim()]));
+  if (!data.title) {
+    form.elements.title.setCustomValidity("Please enter a task title.");
+    form.elements.title.reportValidity();
+    return;
   }
-});
+  const existing = editingId ? tasks.find((t) => t.id === editingId) : null;
+  if (existing) Object.assign(existing, data);
+  else tasks.push({ id: Date.now().toString(), done: false, created: Date.now(), ...data });
+  editingId = null;
+  modal.close();
+  save();
+};
+
 const menu = (open) => $("layout").classList.toggle("menu-open", open);
 $("menuBtn").onclick = () => menu(true);
 $("overlay").onclick = () => menu(false);
